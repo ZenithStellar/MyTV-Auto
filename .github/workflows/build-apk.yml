@@ -1,0 +1,74 @@
+name: Build APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: '17'
+  JAVA_DISTRIBUTION: 'temurin'
+  GRADLE_VERSION: '8.7'
+
+jobs:
+  build:
+    name: Build MyTV-Auto APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Accept SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Set up Gradle ${{ env.GRADLE_VERSION }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Generate keystore (debug-style, if missing)
+        run: |
+          if [ ! -f app/debug.keystore ]; then
+            keytool -genkeypair -v -keystore app/debug.keystore \
+              -alias androiddebugkey -storepass android -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Build APKs
+        run: |
+          sha="$(git rev-parse --short HEAD)"
+          gradle assembleRelease "-Psha=$sha" --stacktrace
+          ls -la app/build/outputs/apk/release/
+
+      - name: Collect artifacts
+        run: |
+          sha="$(git rev-parse --short HEAD)"
+          ver="$(grep -oP '(?<=versionName ")[^"]+' app/build.gradle)"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk "dist/MyTV-Auto-${ver}-${sha}.apk"
+          ls -la dist
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyTV-Auto-APK
+          path: dist/*.apk
+          retention-days: 30
+          if-no-files-found: error

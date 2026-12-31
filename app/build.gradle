@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'my.astro.iptv.auto'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "my.astro.iptv.auto"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    signingConfigs {
+        release {
+            // CI-generated debug-style keystore; swap for a real one later if needed.
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.5.0'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.5.0'
+    implementation 'androidx.media3:media3-exoplayer-dash:1.5.0'
+    implementation 'androidx.media3:media3-datasource:1.5.0'
+    implementation 'androidx.media3:media3-session:1.5.0'
+    implementation 'androidx.media3:media3-common:1.5.0'
+}

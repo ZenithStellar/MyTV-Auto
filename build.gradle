@@ -1,0 +1,15 @@
+// MyTV-Auto — MyTV IPTV for Android Auto (media app: audio browse + playback)
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.4.2'
+    }
+}
+
+ext {
+    VERSION_CODE = 1
+    VERSION_NAME = "1.0"
+}
