@@ -27,6 +27,7 @@ import androidx.media3.session.MediaSession;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.ListenableFuture;
+import com.google.common.util.concurrent.SettableFuture;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -35,7 +36,6 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -124,7 +124,7 @@ public final class MyTvAutoService extends MediaLibraryService {
 
     @Nullable
     @Override
-    public MediaSession onGetSession(MediaSession.ControllerInfo controllerInfo) {
+    public MediaLibraryService.MediaLibrarySession onGetSession(MediaSession.ControllerInfo controllerInfo) {
         return session;
     }
 
@@ -141,14 +141,14 @@ public final class MyTvAutoService extends MediaLibraryService {
 
     private ListenableFuture<PlaylistParser> ensurePlaylist() {
         if (playlist != null) return immediateFuture(playlist);
-        CompletableFuture<PlaylistParser> f = new CompletableFuture<>();
+        SettableFuture<PlaylistParser> f = SettableFuture.create();
         io.execute(() -> {
             try {
                 PlaylistParser p = PlaylistParser.parse(fetch(DEFAULT_PLAYLIST_URL));
                 playlist = p;
-                f.complete(p);
+                f.set(p);
             } catch (Throwable err) {
-                f.completeExceptionally(err);
+                f.setException(err);
             }
         });
         return f;
@@ -277,20 +277,37 @@ public final class MyTvAutoService extends MediaLibraryService {
                 @NonNull MediaSession.ControllerInfo controller,
                 @NonNull String parentId, int page, int pageSize,
                 @Nullable LibraryParams params) {
-            CompletableFuture<LibraryResult<ImmutableList<MediaItem>>> f = new CompletableFuture<>();
-            ensurePlaylist().whenComplete((p, err) -> {
-                if (err != null) {
-                    f.complete(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE));
-                    return;
-                }
-                try {
+            SettableFuture<LibraryResult<ImmutableList<MediaItem>>> f = SettableFuture.create();
+            com.google.common.util.concurrent.Futures.addCallback(ensurePlaylist(),
+                    new com.google.common.util.concurrent.FutureCallback<PlaylistParser>() {
+                        @Override
+                        public void onSuccess(PlaylistParser p) {
+                            try {
+                                browse(p, parentId, f);
+                            } catch (Throwable t) {
+                                f.set(LibraryResult.ofError(LibraryResult.RESULT_ERROR_UNKNOWN));
+                            }
+                        }
+
+                        @Override
+                        public void onFailure(Throwable err) {
+                            f.set(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE));
+                        }
+                    }, com.google.common.util.concurrent.MoreExecutors.directExecutor());
+            return f;
+        }
+
+        private void browse(PlaylistParser p, String parentId,
+                            SettableFuture<LibraryResult<ImmutableList<MediaItem>>> f) {
+            {
+                if (true) {
                     if (ROOT_ID.equals(parentId)) {
                         List<MediaItem> items = new ArrayList<>();
                         for (int i = 0; i < p.groups.size(); i++) {
                             PlaylistParser.Group g = p.groups.get(i);
                             if (!g.channels.isEmpty()) items.add(groupItem(g, i));
                         }
-                        f.complete(LibraryResult.ofItemList(items, null));
+                        f.set(LibraryResult.ofItemList(items, null));
                     } else if (parentId.startsWith("g:")) {
                         int idx = Integer.parseInt(parentId.substring(2));
                         if (idx >= 0 && idx < p.groups.size()) {
@@ -299,18 +316,15 @@ public final class MyTvAutoService extends MediaLibraryService {
                             for (int i = 0; i < g.channels.size(); i++) {
                                 items.add(channelItem(g.channels.get(i), "c:" + idx + ":" + i));
                             }
-                            f.complete(LibraryResult.ofItemList(items, null));
+                            f.set(LibraryResult.ofItemList(items, null));
                         } else {
-                            f.complete(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE));
+                            f.set(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE));
                         }
                     } else {
-                        f.complete(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE));
+                        f.set(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE));
                     }
-                } catch (Throwable t) {
-                    f.complete(LibraryResult.ofError(LibraryResult.RESULT_ERROR_UNKNOWN));
                 }
-            });
-            return f;
+            }
         }
 
         @Override
