@@ -28,6 +28,17 @@
             </intent-filter>
         </activity>
 
+        <!-- AA cache diagnostics (separate launcher icon for easy access) -->
+        <activity
+            android:name=".LauncherActivity"
+            android:exported="true"
+            android:label="MyTV AA Status">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- v3.33.57-auto — Android Auto media source -->
         <meta-data
             android:name="com.google.android.gms.car.application"

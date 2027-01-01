@@ -104,4 +104,38 @@ public final class PlaylistCache extends SQLiteOpenHelper {
         } catch (Exception ignored) { }
         return out;
     }
+
+    /** Same as loadAll but ignores the saved playlist URL — used by AutoMediaService. */
+    public List<MainActivity.Channel> loadAllAny() {
+        List<MainActivity.Channel> out = new ArrayList<>();
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor c = db.query("channels",
+                new String[]{"name", "grp", "url", "ua", "referrer", "drmKid", "drmKey", "drmB64", "mtype"},
+                null, null, null, null, "ord")) {
+            while (c.moveToNext()) {
+                MainActivity.Channel ch = new MainActivity.Channel();
+                ch.name = c.getString(0);
+                ch.group = c.getString(1) == null ? "" : c.getString(1);
+                ch.url = c.getString(2);
+                ch.userAgent = c.getString(3);
+                ch.referrer = c.getString(4);
+                ch.drmKid = c.getString(5);
+                ch.drmKey = c.getString(6);
+                ch.drmAlreadyB64 = c.getInt(7) == 1;
+                ch.manifestType = c.getString(8);
+                if (ch.url != null) out.add(ch);
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    /** The playlist URL that produced the current cache (null if none). */
+    public String savedUrl() {
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor mc = db.query("meta", new String[]{"v"}, "k=?",
+                new String[]{"playlist_url"}, null, null, null)) {
+            if (mc.moveToFirst()) return mc.getString(0);
+        } catch (Exception ignored) { }
+        return null;
+    }
 }

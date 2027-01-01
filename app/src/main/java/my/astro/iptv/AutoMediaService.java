@@ -141,7 +141,9 @@ public final class AutoMediaService extends MediaLibraryService {
         List<MainActivity.Channel> ch = cachedChannels;
         if (ch != null) return ch;
         // Fast, local, non-blocking: the phone UI fills this cache.
-        List<MainActivity.Channel> db = new PlaylistCache(this).loadAll(PLAYLIST_URL);
+        // loadAllAny ignores the saved playlist URL — the AA app may have been
+        // pointed at a different playlist than this service's default.
+        List<MainActivity.Channel> db = new PlaylistCache(this).loadAllAny();
         if (!db.isEmpty()) {
             cachedChannels = db;
             return db;
