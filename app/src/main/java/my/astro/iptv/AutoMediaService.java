@@ -60,6 +60,8 @@ public final class AutoMediaService extends MediaLibraryService {
 
     private volatile MediaDrmCallback clearKeyCallback;
     private volatile String currentUa;
+    private volatile List<MainActivity.Channel> cachedChannels;
+    private volatile boolean loadingChannels;
     private ClearKeyServer keyServer;
 
     private MediaLibraryService.MediaLibrarySession session;
@@ -136,32 +138,69 @@ public final class AutoMediaService extends MediaLibraryService {
     /* ------------------------------------------------------------------ */
 
     private List<MainActivity.Channel> channels() {
-        List<MainActivity.Channel> ch = new PlaylistCache(this).loadAll(PLAYLIST_URL);
-        if (!ch.isEmpty()) return ch;
-        // Cache empty (first run / other playlist selected): fall back to a
-        // lightweight fetch+parse of the default playlist so AA still works.
-        try {
-            PlaylistParser p = PlaylistParser.parse(ioFetch(PLAYLIST_URL));
-            List<MainActivity.Channel> out = new ArrayList<>();
-            for (PlaylistParser.Group g : p.groups) {
-                for (PlaylistParser.Channel c : g.channels) {
-                    MainActivity.Channel m = new MainActivity.Channel();
-                    m.name = c.title;
-                    m.group = c.group;
-                    m.userAgent = c.userAgent;
-                    m.url = c.url;
-                    if (c.clearKey != null) {
-                        int i = c.clearKey.indexOf(':');
-                        m.drmKid = c.clearKey.substring(0, i);
-                        m.drmKey = c.clearKey.substring(i + 1);
-                    }
-                    out.add(m);
-                }
-            }
-            return out;
-        } catch (Throwable t) {
-            return new ArrayList<>();
+        List<MainActivity.Channel> ch = cachedChannels;
+        if (ch != null) return ch;
+        // Fast, local, non-blocking: the phone UI fills this cache.
+        List<MainActivity.Channel> db = new PlaylistCache(this).loadAll(PLAYLIST_URL);
+        if (!db.isEmpty()) {
+            cachedChannels = db;
+            return db;
         }
+        kickAsyncLoad();
+        return new ArrayList<>();
+    }
+
+    /**
+     * One-shot background fetch+parse of the default playlist (used only when
+     * the phone UI has never filled the cache). NEVER runs inside a browse
+     * call — browse returns immediately and notifyChildrenChanged wakes the
+     * controller when the list is ready.
+     */
+    private void kickAsyncLoad() {
+        if (loadingChannels) return;
+        loadingChannels = true;
+        io.execute(() -> {
+            try {
+                PlaylistParser p = PlaylistParser.parse(ioFetch(PLAYLIST_URL));
+                List<MainActivity.Channel> out = new ArrayList<>();
+                for (PlaylistParser.Group g : p.groups) {
+                    for (PlaylistParser.Channel c : g.channels) {
+                        MainActivity.Channel m = new MainActivity.Channel();
+                        m.name = c.title;
+                        m.group = c.group;
+                        m.userAgent = c.userAgent;
+                        m.url = c.url;
+                        if (c.clearKey != null) {
+                            int i = c.clearKey.indexOf(':');
+                            m.drmKid = c.clearKey.substring(0, i);
+                            m.drmKey = c.clearKey.substring(i + 1);
+                        }
+                        out.add(m);
+                    }
+                }
+                cachedChannels = out;
+                MediaLibraryService.MediaLibrarySession s = session;
+                if (s != null && !out.isEmpty()) {
+                    s.notifyChildrenChanged(ROOT_ID, 0, null);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                loadingChannels = false;
+            }
+        });
+    }
+
+    /** Info item shown while the background playlist load is running. */
+    private MediaItem loadingItem() {
+        return new MediaItem.Builder()
+                .setMediaId("loading")
+                .setMediaMetadata(new MediaMetadata.Builder()
+                        .setTitle("Muat playlist…")
+                        .setSubtitle("Buka app MyTV IPTV AA pada fon sekali untuk cache terus")
+                        .setIsBrowsable(false)
+                        .setIsPlayable(false)
+                        .build())
+                .build();
     }
 
     private static String ioFetch(String url) throws Exception {
@@ -343,6 +382,9 @@ public final class AutoMediaService extends MediaLibraryService {
                                     .build());
                             i++;
                         }
+                        if (items.isEmpty()) {
+                            items.add(loadingItem());   // background load in progress
+                        }
                         f.set(LibraryResult.ofItemList(items, null));
                     } else if (parentId.startsWith("g:")) {
                         int idx = Integer.parseInt(parentId.substring(2));
@@ -429,6 +471,11 @@ public final class AutoMediaService extends MediaLibraryService {
                 @NonNull List<MediaItem> items) {
             try {
                 List<MainActivity.Channel> all = channels();
+                if (all.isEmpty()) {
+                    kickAsyncLoad();
+                    return com.google.common.util.concurrent.Futures.immediateFailedFuture(
+                            new RuntimeException("Playlist belum dimuat — buka app MyTV IPTV AA pada fon dahulu, cuba lagi."));
+                }
                 ImmutableList.Builder<MediaItem> out = ImmutableList.builder();
                 for (MediaItem in : items) {
                     out.add(resolveForPlayback(in));
