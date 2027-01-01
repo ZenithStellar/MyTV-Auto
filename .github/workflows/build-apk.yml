@@ -42,27 +42,15 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
-      - name: Generate keystore (debug-style, if missing)
-        run: |
-          if [ ! -f app/debug.keystore ]; then
-            keytool -genkeypair -v -keystore app/debug.keystore \
-              -alias androiddebugkey -storepass android -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
-
       - name: Build APKs
-        run: |
-          sha="$(git rev-parse --short HEAD)"
-          gradle assembleRelease "-Psha=$sha" --stacktrace
-          ls -la app/build/outputs/apk/release/
+        run: gradle assembleDebug --stacktrace
 
       - name: Collect artifacts
         run: |
           sha="$(git rev-parse --short HEAD)"
           ver="$(grep -oP '(?<=versionName ")[^"]+' app/build.gradle)"
           mkdir -p dist
-          cp app/build/outputs/apk/release/*.apk "dist/MyTV-Auto-${ver}-${sha}.apk"
+          cp app/build/outputs/apk/debug/*.apk "dist/MyTV-Auto-${ver}-${sha}.apk"
           ls -la dist
 
       - name: Upload APK
