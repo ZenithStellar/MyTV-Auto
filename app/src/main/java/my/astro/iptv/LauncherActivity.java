@@ -73,7 +73,17 @@ public class LauncherActivity extends Activity {
         refreshHandler.removeCallbacks(refreshLoop);
     }
 
+    private boolean selfTestStarted = false;
+
     private void check() {
+        try {
+            checkInternal();
+        } catch (Throwable t) {
+            if (status != null) status.setText("Status error: " + t);
+        }
+    }
+
+    private void checkInternal() {
         PlaylistCache cache = new PlaylistCache(this);
         java.util.List<MainActivity.Channel> dbCh = cache.loadAllAny();
         StringBuilder sb = new StringBuilder();
@@ -100,7 +110,12 @@ public class LauncherActivity extends Activity {
             }
         }
         status.setText(sb.toString());
-        selfBindTest();
+        // Only self-bind once — otherwise the completion callback (check())
+        // re-triggers another self-bind in an endless bind/rebind loop.
+        if (!selfTestStarted) {
+            selfTestStarted = true;
+            selfBindTest();
+        }
     }
 
     /**
@@ -110,10 +125,15 @@ public class LauncherActivity extends Activity {
      * client/car side; if it fails, the exception is the bug.
      */
     private void selfBindTest() {
-        androidx.media3.session.SessionToken token = new androidx.media3.session.SessionToken(
-                this, new ComponentName(this, AutoMediaService.class));
-        com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaBrowser> fut =
-                new androidx.media3.session.MediaBrowser.Builder(this, token).buildAsync();
+        com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaBrowser> fut;
+        try {
+            androidx.media3.session.SessionToken token = new androidx.media3.session.SessionToken(
+                    this, new ComponentName(this, AutoMediaService.class));
+            fut = new androidx.media3.session.MediaBrowser.Builder(this, token).buildAsync();
+        } catch (Throwable t) {
+            AutoMediaService.diag("SELF-BIND FAILED (create): " + t);
+            return;
+        }
         fut.addListener(() -> {
             try {
                 androidx.media3.session.MediaBrowser browser = fut.get();
