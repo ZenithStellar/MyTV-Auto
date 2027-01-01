@@ -402,6 +402,7 @@ public final class AutoMediaService extends MediaLibraryService {
                             .setMediaMetadata(new MediaMetadata.Builder()
                                     .setTitle("MyTV IPTV")
                                     .setIsBrowsable(true)
+                                    .setIsPlayable(false)
                                     .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS)
                                     .build())
                             .build(), null));
@@ -474,6 +475,7 @@ public final class AutoMediaService extends MediaLibraryService {
                                 .setMediaMetadata(new MediaMetadata.Builder()
                                         .setTitle("MyTV IPTV")
                                         .setIsBrowsable(true)
+                                        .setIsPlayable(false)
                                         .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS)
                                         .build())
                                 .build(), null));
