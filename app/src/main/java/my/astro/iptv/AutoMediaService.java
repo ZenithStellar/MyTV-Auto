@@ -159,6 +159,19 @@ public final class AutoMediaService extends MediaLibraryService {
     /* Channel source: PlaylistCache (same DB the phone UI fills)          */
     /* ------------------------------------------------------------------ */
 
+    /**
+     * media3 verifies that onGetChildren returns at most pageSize items —
+     * returning the whole list throws IllegalStateException("Invalid size=N,
+     * pageSize=M") inside MediaLibrarySessionImpl and kills the service.
+     */
+    private static List<MediaItem> paginate(List<MediaItem> items, int page, int pageSize) {
+        if (pageSize <= 0) return items;
+        int from = page * pageSize;
+        if (from >= items.size()) return new ArrayList<>();
+        int to = Math.min(items.size(), from + pageSize);
+        return new ArrayList<>(items.subList(from, to));
+    }
+
     private List<MainActivity.Channel> channels() {
         List<MainActivity.Channel> ch = cachedChannels;
         if (ch != null) return ch;
@@ -412,7 +425,7 @@ public final class AutoMediaService extends MediaLibraryService {
                         if (items.isEmpty()) {
                             items.add(loadingItem());   // background load in progress
                         }
-                        f.set(LibraryResult.ofItemList(items, null));
+                        f.set(LibraryResult.ofItemList(paginate(items, page, pageSize), null));
                     } else if (parentId.startsWith("g:")) {
                         int idx = Integer.parseInt(parentId.substring(2));
                         List<String> keys = new ArrayList<>(groupBy(all).keySet());
@@ -422,7 +435,7 @@ public final class AutoMediaService extends MediaLibraryService {
                             for (int i = 0; i < chs.size(); i++) {
                                 items.add(channelItem(chs.get(i), "c:" + idx + ":" + i));
                             }
-                            f.set(LibraryResult.ofItemList(items, null));
+                            f.set(LibraryResult.ofItemList(paginate(items, page, pageSize), null));
                         } else {
                             f.set(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE));
                         }
