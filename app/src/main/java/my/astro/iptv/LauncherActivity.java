@@ -1,6 +1,7 @@
 package my.astro.iptv;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -99,5 +100,44 @@ public class LauncherActivity extends Activity {
             }
         }
         status.setText(sb.toString());
+        selfBindTest();
+    }
+
+    /**
+     * Bind our OWN MediaLibraryService exactly like Android Auto would
+     * (session token + browse root) and print the result. If this works on
+     * the phone, the service is healthy and the problem is on the AA
+     * client/car side; if it fails, the exception is the bug.
+     */
+    private void selfBindTest() {
+        androidx.media3.session.SessionToken token = new androidx.media3.session.SessionToken(
+                this, new ComponentName(this, AutoMediaService.class));
+        com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaBrowser> fut =
+                new androidx.media3.session.MediaBrowser.Builder(this, token).buildAsync();
+        fut.addListener(() -> {
+            try {
+                androidx.media3.session.MediaBrowser browser = fut.get();
+                AutoMediaService.diag("SELF-BIND OK, browsing root…");
+                com.google.common.util.concurrent.ListenableFuture<
+                        androidx.media3.session.LibraryResult<com.google.common.collect.ImmutableList<androidx.media3.common.MediaItem>>> kids =
+                        browser.getChildren("root", 0, 50, null);
+                kids.addListener(() -> {
+                    try {
+                        androidx.media3.session.LibraryResult<com.google.common.collect.ImmutableList<androidx.media3.common.MediaItem>> r =
+                                kids.get(15, java.util.concurrent.TimeUnit.SECONDS);
+                        int n = (r.value != null) ? r.value.size() : -1;
+                        AutoMediaService.diag("SELF-BIND getChildren(root) -> resultCode=" + r.resultCode + " items=" + n);
+                        runOnUiThread(this::check);
+                        browser.release();
+                    } catch (Throwable t) {
+                        AutoMediaService.diag("SELF-BIND getChildren ERROR: " + t);
+                        runOnUiThread(this::check);
+                    }
+                }, getMainExecutor());
+            } catch (Throwable t) {
+                AutoMediaService.diag("SELF-BIND FAILED: " + t);
+                runOnUiThread(this::check);
+            }
+        }, getMainExecutor());
     }
 }
