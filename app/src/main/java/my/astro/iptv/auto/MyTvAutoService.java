@@ -154,7 +154,7 @@ public final class MyTvAutoService extends MediaLibraryService {
         return f;
     }
 
-    private static String fetch(String url) throws Exception {
+    static String fetch(String url) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(12_000);
         c.setReadTimeout(15_000);
