@@ -19,11 +19,66 @@ public class LauncherActivity extends Activity {
 
     private TextView status;
 
+    private static final String CRASH_FILE = "aa_crash.txt";
+
+    private void installCrashHandler() {
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            try {
+                java.io.StringWriter sw = new java.io.StringWriter();
+                e.printStackTrace(new java.io.PrintWriter(sw));
+                java.io.File f = new java.io.File(getFilesDir(), CRASH_FILE);
+                java.io.FileWriter w = new java.io.FileWriter(f, false);
+                w.write(sw.toString());
+                w.close();
+            } catch (Throwable ignored) { }
+            if (prev != null) prev.uncaughtException(t, e);
+        });
+    }
+
+    private void uninstallCrashHandler() {
+        // keep it simple: leave the handler installed for the process
+    }
+
+    private String lastCrash() {
+        try {
+            java.io.File f = new java.io.File(getFilesDir(), CRASH_FILE);
+            if (!f.exists()) return null;
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f));
+            StringBuilder sb = new StringBuilder();
+            String l;
+            while ((l = r.readLine()) != null) {
+                sb.append(l).append('\n');
+                if (sb.length() > 4000) break;
+            }
+            r.close();
+            return sb.toString();
+        } catch (Throwable ignored) { return null; }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        installCrashHandler();
         super.onCreate(savedInstanceState);
         setTheme(android.R.style.Theme_Material_Light_NoActionBar);
+        try {
+            buildUi();
+        } catch (Throwable t) {
+            // Never die silently: show the exception on screen so it can be
+            // screenshotted and reported.
+            TextView err = new TextView(this);
+            err.setText("LauncherActivity crash: " + t + "\n\n" + android.util.Log.getStackTraceString(t));
+            err.setTextSize(12);
+            err.setTypeface(Typeface.MONOSPACE);
+            err.setTextColor(Color.rgb(180, 0, 0));
+            err.setPadding(24, 24, 24, 24);
+            ScrollView sc = new ScrollView(this);
+            sc.addView(err);
+            setContentView(sc);
+        }
+    }
 
+    private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = Math.round(24 * getResources().getDisplayMetrics().density);
@@ -87,6 +142,10 @@ public class LauncherActivity extends Activity {
         PlaylistCache cache = new PlaylistCache(this);
         java.util.List<MainActivity.Channel> dbCh = cache.loadAllAny();
         StringBuilder sb = new StringBuilder();
+        String crash = lastCrash();
+        if (crash != null) {
+            sb.append("=== CRASH LEPAS ===\n").append(crash).append("\n");
+        }
         sb.append("Cache DB: ").append(dbCh.size()).append(" channel\n");
         sb.append("Cache url: ").append(cache.savedUrl() == null ? "(kosong)" : cache.savedUrl()).append("\n\n");
         int shown = 0;
