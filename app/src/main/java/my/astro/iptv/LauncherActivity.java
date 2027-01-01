@@ -161,12 +161,29 @@ public class LauncherActivity extends Activity {
             sb.append("\nCache kosong — buka app ni (tekan refresh menu dalam app) atau tunggu, AA akan muat playlist default sendiri.\n");
         }
         sb.append("\n--- Log Android Auto (60 terakhir) ---\n");
+        boolean anyDiag = false;
         synchronized (AutoMediaService.DIAG) {
-            if (AutoMediaService.DIAG.isEmpty()) {
-                sb.append("(tiada panggilan AA lagi — buka Android Auto dalam kereta/emulator, pilih app ni, pastu balik sini)\n");
-            } else {
-                for (String d : AutoMediaService.DIAG) sb.append(d).append("\n");
-            }
+            for (String d : AutoMediaService.DIAG) { sb.append(d).append("\n"); anyDiag = true; }
+        }
+        if (!anyDiag) {
+            // in-memory ring empty (fresh process) -> show the persisted log
+            try {
+                java.io.File df = new java.io.File(getFilesDir(), "aa_diag.txt");
+                if (df.exists()) {
+                    java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(df));
+                    java.util.ArrayList<String> tail = new java.util.ArrayList<>();
+                    String l;
+                    while ((l = r.readLine()) != null) {
+                        tail.add(l);
+                        if (tail.size() > 60) tail.remove(0);
+                    }
+                    r.close();
+                    for (String t : tail) { sb.append(t).append("\n"); anyDiag = true; }
+                }
+            } catch (Throwable ignored) { }
+        }
+        if (!anyDiag) {
+            sb.append("(tiada panggilan AA lagi — buka Android Auto dalam kereta/emulator, pilih app ni, pastu balik sini)\n");
         }
         status.setText(sb.toString());
         // Only self-bind once — otherwise the completion callback (check())

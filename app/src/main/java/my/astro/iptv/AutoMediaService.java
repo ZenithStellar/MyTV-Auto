@@ -58,12 +58,23 @@ public final class AutoMediaService extends MediaLibraryService {
 
     /** AA-call diagnostics ring — read by LauncherActivity (same process). */
     static final java.util.ArrayDeque<String> DIAG = new java.util.ArrayDeque<>();
+    private static volatile java.io.File diagFile;
     static void diag(String msg) {
+        String line = new java.text.SimpleDateFormat("HH:mm:ss",
+                java.util.Locale.US).format(new java.util.Date()) + "  " + msg;
         synchronized (DIAG) {
-            DIAG.addLast(new java.text.SimpleDateFormat("HH:mm:ss",
-                    java.util.Locale.US).format(new java.util.Date()) + "  " + msg);
+            DIAG.addLast(line);
             while (DIAG.size() > 60) DIAG.pollFirst();
         }
+        // Persist so the log survives a process restart (e.g. AA bind crash).
+        try {
+            java.io.File f = diagFile;
+            if (f != null) {
+                java.io.FileWriter w = new java.io.FileWriter(f, true);
+                w.write(line + "\n");
+                w.close();
+            }
+        } catch (Throwable ignored) { }
     }
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -80,6 +91,7 @@ public final class AutoMediaService extends MediaLibraryService {
     @Override
     public void onCreate() {
         super.onCreate();
+        if (diagFile == null) diagFile = new java.io.File(getFilesDir(), "aa_diag.txt");
         diag("onCreate: service created");
         try {
         createSession();
