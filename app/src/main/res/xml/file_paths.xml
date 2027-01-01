@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  v3.27 - the only shared path is the diagnostics cache dir.
+  Sharing through a FileProvider needs no READ/WRITE_EXTERNAL_STORAGE permission on any
+  API level, and exposing one subdirectory keeps the rest of the app's storage private.
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="diagnostics" path="diagnostics/" />
+</paths>

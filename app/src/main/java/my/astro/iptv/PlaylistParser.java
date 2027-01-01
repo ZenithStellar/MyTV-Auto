@@ -1,4 +1,4 @@
-package my.astro.iptv.auto;
+package my.astro.iptv;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
