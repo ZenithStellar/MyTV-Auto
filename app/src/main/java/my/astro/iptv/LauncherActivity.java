@@ -56,6 +56,22 @@ public class LauncherActivity extends Activity {
         check();
     }
 
+    private final android.os.Handler refreshHandler = new android.os.Handler();
+    private final Runnable refreshLoop = this::check;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        check();
+        refreshHandler.postDelayed(refreshLoop, 3000);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        refreshHandler.removeCallbacks(refreshLoop);
+    }
+
     private void check() {
         PlaylistCache cache = new PlaylistCache(this);
         java.util.List<MainActivity.Channel> dbCh = cache.loadAllAny();
@@ -74,9 +90,14 @@ public class LauncherActivity extends Activity {
         if (dbCh.isEmpty()) {
             sb.append("\nCache kosong — buka app ni (tekan refresh menu dalam app) atau tunggu, AA akan muat playlist default sendiri.\n");
         }
-        sb.append("\nAutoMediaService: ").append(
-                getPackageManager().hasSystemFeature("android.hardware.type.automotive")
-                        ? "automotive" : "phone + AA");
+        sb.append("\n--- Log Android Auto (60 terakhir) ---\n");
+        synchronized (AutoMediaService.DIAG) {
+            if (AutoMediaService.DIAG.isEmpty()) {
+                sb.append("(tiada panggilan AA lagi — buka Android Auto dalam kereta/emulator, pilih app ni, pastu balik sini)\n");
+            } else {
+                for (String d : AutoMediaService.DIAG) sb.append(d).append("\n");
+            }
+        }
         status.setText(sb.toString());
     }
 }

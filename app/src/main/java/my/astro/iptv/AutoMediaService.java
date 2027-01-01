@@ -56,6 +56,16 @@ public final class AutoMediaService extends MediaLibraryService {
 
     private static final String ROOT_ID = "root";
 
+    /** AA-call diagnostics ring — read by LauncherActivity (same process). */
+    static final java.util.ArrayDeque<String> DIAG = new java.util.ArrayDeque<>();
+    static void diag(String msg) {
+        synchronized (DIAG) {
+            DIAG.addLast(new java.text.SimpleDateFormat("HH:mm:ss",
+                    java.util.Locale.US).format(new java.util.Date()) + "  " + msg);
+            while (DIAG.size() > 60) DIAG.pollFirst();
+        }
+    }
+
     private final ExecutorService io = Executors.newSingleThreadExecutor();
 
     private volatile MediaDrmCallback clearKeyCallback;
@@ -70,6 +80,16 @@ public final class AutoMediaService extends MediaLibraryService {
     @Override
     public void onCreate() {
         super.onCreate();
+        diag("onCreate: service created");
+        try {
+        createSession();
+        } catch (Throwable t) {
+            diag("onCreate FAILED: " + t);
+            android.util.Log.e("AutoMedia", "onCreate failed", t);
+        }
+    }
+
+    private void createSession() {
 
         DataSource.Factory uaFactory = () -> {
             DataSource ds = new DefaultHttpDataSource.Factory()
@@ -110,6 +130,7 @@ public final class AutoMediaService extends MediaLibraryService {
 
         session = new MediaLibraryService.MediaLibrarySession.Builder(this, player, new LibraryCallback())
                 .build();
+        diag("session ready (player built OK)");
     }
 
     @Override
@@ -130,6 +151,7 @@ public final class AutoMediaService extends MediaLibraryService {
     @Nullable
     @Override
     public MediaLibraryService.MediaLibrarySession onGetSession(MediaSession.ControllerInfo controllerInfo) {
+        diag("onGetSession: controller=" + controllerInfo.getPackageName());
         return session;
     }
 
@@ -348,6 +370,7 @@ public final class AutoMediaService extends MediaLibraryService {
                 @NonNull MediaLibraryService.MediaLibrarySession session,
                 @NonNull MediaSession.ControllerInfo controller,
                 @Nullable LibraryParams params) {
+            diag("onGetLibraryRoot from " + controller.getPackageName());
             return com.google.common.util.concurrent.Futures.immediateFuture(
                     LibraryResult.ofItem(new MediaItem.Builder()
                             .setMediaId(ROOT_ID)
@@ -365,10 +388,12 @@ public final class AutoMediaService extends MediaLibraryService {
                 @NonNull MediaSession.ControllerInfo controller,
                 @NonNull String parentId, int page, int pageSize,
                 @Nullable LibraryParams params) {
+            diag("onGetChildren: " + parentId);
             SettableFuture<LibraryResult<ImmutableList<MediaItem>>> f = SettableFuture.create();
             io.execute(() -> {
                 try {
                     List<MainActivity.Channel> all = channels();
+                    diag("onGetChildren " + parentId + " -> " + all.size() + " channels cached");
                     if (ROOT_ID.equals(parentId)) {
                         List<MediaItem> items = new ArrayList<>();
                         int i = 0;
@@ -405,6 +430,7 @@ public final class AutoMediaService extends MediaLibraryService {
                         f.set(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE));
                     }
                 } catch (Throwable t) {
+                    diag("onGetChildren ERROR: " + t);
                     f.set(LibraryResult.ofError(LibraryResult.RESULT_ERROR_UNKNOWN));
                 }
             });
@@ -471,6 +497,7 @@ public final class AutoMediaService extends MediaLibraryService {
         public ListenableFuture<List<MediaItem>> onAddMediaItems(
                 @NonNull MediaSession session, @NonNull MediaSession.ControllerInfo controller,
                 @NonNull List<MediaItem> items) {
+            diag("onAddMediaItems: " + items.size() + " item(s)");
             try {
                 List<MainActivity.Channel> all = channels();
                 if (all.isEmpty()) {
